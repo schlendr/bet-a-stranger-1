@@ -1,0 +1,24 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: bet-a-stranger
+    runtime: docker
+    plan: starter
+    healthCheckPath: /config.json
+    envVars:
+      - key: RPC_URL
+        value: https://sepolia.base.org
+      - key: PUBLIC_RPC_URL
+        value: https://sepolia.base.org
+      - key: CHAIN_ID
+        value: "84532"
+      - key: USDC_ADDRESS
+        value: "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+      - key: EXPLORER_URL
+        value: https://sepolia.basescan.org
+      - key: STAKES
+        value: "1,5,10"
+      - key: ESCROW_ADDRESS
+        sync: false
+      - key: SIGNER_KEY
+        sync: false
