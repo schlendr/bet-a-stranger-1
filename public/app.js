@@ -9,7 +9,7 @@ const CHAINS = {
   8453: { chainId: '0x2105', chainName: 'Base', nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 }, rpcUrls: ['https://mainnet.base.org'], blockExplorerUrls: ['https://basescan.org'] },
 };
 
-let cfg, ws, provider, signerP, me = null, paired = false, busy = false, ticket = null, balTimer;
+let demoToken = null, cfg, ws, provider, signerP, me = null, paired = false, busy = false, ticket = null, balTimer;
 
 const scroll = () => log.scrollTop = log.scrollHeight;
 const add = (cls, txt) => { const d = document.createElement('div'); d.className = cls; d.textContent = txt; log.appendChild(d); scroll(); return d; };
@@ -21,13 +21,21 @@ const ui = () => {
   $('next').disabled = !me || busy;
   $('next').textContent = paired ? 'next' : 'find a stranger';
   $('bet').disabled = !paired || busy;
-  $('conn').textContent = me ? me.slice(0, 6) + '…' + me.slice(-4) : 'connect wallet';
+  $('conn').textContent = me === 'demo' ? 'playing' : me ? me.slice(0, 6) + '…' + me.slice(-4) : cfg && cfg.demo ? 'play' : 'connect wallet';
 };
 
 async function boot() {
   cfg = await (await fetch('/config.json')).json();
   $('stake').innerHTML = cfg.stakes.map(s => `<option value="${s}">${s} USDC</option>`).join('');
   $('game').innerHTML = Object.entries(SG.GAMES).map(([k, g]) => `<option value="${k}">${g.name}</option>`).join('');
+  if (cfg.demo) {
+    $('conn').textContent = 'play';
+    $('info').innerHTML = '<h2>play money mode</h2><p style="margin:0">everyone starts with 100 fake USDC. bets, payouts and the 2% fee work exactly like the real version, just without a blockchain. the strangers are real people.</p><div class="row" style="justify-content:flex-start"><button class="sm" id="refill">refill to 100 when broke</button></div>';
+    $('refill').addEventListener('click', () => send({ type: 'refill' }));
+    add('sys', 'hit “play”, then “find a stranger”. no names, no profiles, fake money.');
+    ui();
+    return;
+  }
   $('esc').textContent = cfg.escrow;
   const net = CHAINS[cfg.chainId];
   $('net').innerHTML = net ? `network: ${net.chainName}${cfg.explorer ? ` · <a href="${cfg.explorer}/address/${cfg.escrow}" target="_blank" rel="noopener">see the contract</a>` : ''}${cfg.chainId === 84532 ? ' · test usdc: <a href="https://faucet.circle.com" target="_blank" rel="noopener">faucet.circle.com</a>' : ''}` : `network id ${cfg.chainId} (local test chain)`;
@@ -38,6 +46,12 @@ async function boot() {
 /* ---------- wallet + login ---------- */
 $('conn').addEventListener('click', async () => {
   if (me) return;
+  if (cfg.demo) {
+    let tok = null;
+    try { tok = localStorage.getItem('bas-demo'); } catch {}
+    if (!tok) { tok = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('bas-demo', tok); } catch {} }
+    demoToken = tok; return connectWs(null);
+  }
   if (!window.ethereum) return add('sys', 'no wallet found. install a browser wallet like MetaMask or Rabby.');
   try {
     provider = new ethers.BrowserProvider(window.ethereum);
@@ -72,12 +86,14 @@ async function refreshBal() {
 async function onMsg(m, addr) {
   switch (m.type) {
     case 'nonce':
+      if (cfg.demo) { send({ type: 'auth_demo', token: demoToken }); break; }
       try {
         const sig = await signerP.signMessage(`bet a stranger login\nnonce: ${m.nonce}`);
         send({ type: 'auth', address: addr, sig });
       } catch (e) { add('sys', 'login cancelled'); }
       break;
     case 'authed':
+      if (m.demo) { me = 'demo'; $('bal').textContent = m.balance.toFixed(2); ui(); add('sys', 'you have ' + m.balance.toFixed(2) + ' fake USDC. find a stranger.'); break; }
       me = m.address; ui(); refreshBal(); clearInterval(balTimer); balTimer = setInterval(refreshBal, 10000);
       add('sys', 'wallet connected. find a stranger.');
       break;
@@ -108,7 +124,9 @@ async function onMsg(m, addr) {
       busy = false; ui();
       break;
     }
-    case 'paid': if (lastFinal) lastFinal.querySelector('.pay').innerHTML = 'paid by the contract · ' + txLink(m.tx); refreshBal(); break;
+    case 'balance': $('bal').textContent = m.balance.toFixed(2); break;
+    case 'paid': if (m.demo) { if (lastFinal) lastFinal.querySelector('.pay').textContent = 'paid out (play money)'; break; }
+      if (lastFinal) lastFinal.querySelector('.pay').innerHTML = 'paid by the contract · ' + txLink(m.tx); refreshBal(); break;
   }
 }
 let lastFinal = null;
@@ -118,8 +136,10 @@ function lockCard(t) {
   busy = true; ui(); ticket = t;
   const c = card(`<div class="t">bet accepted: ${SG.GAMES[t.game].name}</div><div class="big">${t.stakeHuman} USDC</div><div class="t">lock your stake in the escrow contract. the game starts when both stakes are locked.</div><div class="row"><button class="p" id="lock">lock ${t.stakeHuman} USDC</button></div><div class="t st"></div>`);
   const st = c.querySelector('.st'), btn = c.querySelector('#lock');
+  if (t.demo) c.querySelector('.t:nth-child(3)').textContent = 'lock your play money. the game starts when both stakes are locked.';
   btn.addEventListener('click', async () => {
     btn.disabled = true;
+    if (t.demo) { send({ type: 'lock' }); st.textContent = 'locked · waiting for the stranger…'; return; }
     try {
       const u = new ethers.Contract(cfg.usdc, USDC_ABI, signerP);
       const stake = BigInt(t.stake);

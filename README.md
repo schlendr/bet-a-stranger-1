@@ -3,7 +3,17 @@
 Anonymer Chat mit einem zufälligen Fremden. Man fordert ihn zu einem Minigame heraus, beide setzen USDC,
 und der **Smart Contract zahlt den Gewinner automatisch aus** (Pott minus 2 % Gebühr).
 
-## So fließt das Geld
+## Spielgeld-Modus (ohne Blockchain)
+
+Ist `ESCROW_ADDRESS` nicht gesetzt, läuft der Server im **Spielgeld-Modus**: Jeder startet mit 100 Fake-USDC,
+Wetten, Auszahlung und 2 % Gebühr laufen wie echt, nur im Speicher des Servers. Die Fremden sind echte Menschen.
+
+**Deploy auf Render mit einem Klick:**
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/schlendr/bet-a-stranger-1)
+
+Lokal: `cd server && npm install && node server.js` → http://localhost:8787
+
+## So fließt das Geld (echte Version)
 
 ```
 Spieler A ──USDC──┐
