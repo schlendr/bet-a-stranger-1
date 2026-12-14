@@ -27,13 +27,13 @@ const ui = () => {
 async function boot() {
   cfg = await (await fetch('/config.json')).json();
   $('stake').innerHTML = cfg.stakes.map(s => `<option value="${s}">${s} USDC</option>`).join('');
-  $('game').innerHTML = Object.entries(SG.GAMES).map(([k, g]) => `<option value="${k}">${g.name}</option>`).join('');
   if (cfg.demo) {
     $('conn').textContent = 'play';
     $('info').innerHTML = '<h2>play money mode</h2><p style="margin:0">everyone starts with 100 fake USDC. bets, payouts and the 2% fee work exactly like the real version, just without a blockchain. the strangers are real people.</p><div class="row" style="justify-content:flex-start"><button class="sm" id="refill">refill to 100 when broke</button></div>';
     $('refill').addEventListener('click', () => send({ type: 'refill' }));
-    add('sys', 'hit “play”, then “find a stranger”. no names, no profiles, fake money.');
+    $('conn').style.display = 'none';
     ui();
+    $('conn').click(); // play money: no wallet, start right away
     return;
   }
   $('esc').textContent = cfg.escrow;
@@ -93,7 +93,7 @@ async function onMsg(m, addr) {
       } catch (e) { add('sys', 'login cancelled'); }
       break;
     case 'authed':
-      if (m.demo) { me = 'demo'; $('bal').textContent = m.balance.toFixed(2); ui(); add('sys', 'you have ' + m.balance.toFixed(2) + ' fake USDC. find a stranger.'); break; }
+      if (m.demo) { me = 'demo'; $('bal').textContent = m.balance.toFixed(2); ui(); add('sys', 'you have ' + m.balance.toFixed(2) + ' fake USDC. hit “find a stranger” to chat with a random person and bet.'); break; }
       me = m.address; ui(); refreshBal(); clearInterval(balTimer); balTimer = setInterval(refreshBal, 10000);
       add('sys', 'wallet connected. find a stranger.');
       break;
@@ -244,10 +244,16 @@ const DRAW = {
 $('next').addEventListener('click', () => { paired = false; ui(); send({ type: 'find' }); });
 $('f').addEventListener('submit', e => { e.preventDefault(); const v = $('inp').value.trim(); if (!v || !paired) return; add('m me', v); $('inp').value = ''; send({ type: 'chat', text: v }); });
 $('bet').addEventListener('click', () => {
+  const stake = +$('stake').value;
   busy = true; ui();
-  const game = $('game').value, stake = +$('stake').value;
-  send({ type: 'propose', game, stake });
-  add('sys', `you challenge the stranger: ${stake} USDC on ${SG.GAMES[game].name}. waiting for an answer…`);
+  const c = card(`<div class="t">your bet: ${stake} USDC. pick a game</div><div class="row">${Object.entries(SG.GAMES).map(([k, g]) => `<button data-g="${k}">${g.name}</button>`).join('')}<button data-g="x">never mind</button></div>`);
+  c.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    c.querySelectorAll('button').forEach(x => x.disabled = true);
+    if (b.dataset.g === 'x') { busy = false; ui(); return; }
+    const game = b.dataset.g;
+    send({ type: 'propose', game, stake });
+    add('sys', `you challenge the stranger: ${stake} USDC on ${SG.GAMES[game].name}. waiting for an answer…`);
+  }));
 });
 
 boot();
